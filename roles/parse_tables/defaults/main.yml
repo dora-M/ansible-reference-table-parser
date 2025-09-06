@@ -1,0 +1,9 @@
+---
+# Command that emits the two headered tables
+parse_tables_script_cmd: "bash roles/parse_tables/files/tables.sh"
+# Where to run the command (defaults to the calling playbook’s dir)
+parse_tables_script_chdir: "{{ playbook_dir }}"
+
+# Normalized headers used to find table starts after whitespace normalization
+parse_tables_first_header_norm_target: "USERGROUP Status TTY used datetime |serialnmbgroup | desctiption"
+parse_tables_header_norm_target: "USER Status USERGROUP used column datetime |serialnmbgroup | desctiption"

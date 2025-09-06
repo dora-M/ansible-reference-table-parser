@@ -1,0 +1,21 @@
+---
+- name: Check if target usergroup is used
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - vars/target.yml  # contains: target_usergroup: dora
+
+  # Run role to populate first_rows / processes_rows
+  roles:
+    - parse_tables
+
+  # Run the additional tasks (checks across both tables)
+  tasks:
+    - name: Run is_used check across both tables
+      include_role:
+        name: parse_tables
+        tasks_from: is_used
+
+    - name: Show is_used value for target_usergroup
+      ansible.builtin.debug:
+        msg: "Usergroup {{ target_usergroup }} has is_used = {{ is_used }}"

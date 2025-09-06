@@ -1,0 +1,48 @@
+---
+- name: Check active sessions and CPU load
+  hosts: localhost
+  gather_facts: false
+  vars:
+    cpu_low_threshold: 0.1   # override with: -e cpu_low_threshold=0.5
+
+  tasks:
+    - name: Get list of active sessions with loginctl
+      ansible.builtin.command:
+        argv:
+          - loginctl
+          - list-sessions
+          - --no-legend
+          - --no-pager
+      register: sessions
+      changed_when: false
+
+    - name: Read system load average from /proc/loadavg
+      ansible.builtin.slurp:
+        src: /proc/loadavg
+      register: loadavg_raw
+      changed_when: false
+
+    - name: Set facts for no active sessions and CPU load
+      ansible.builtin.set_fact:
+        no_active_session: "{{ (sessions.stdout_lines | length == 0) | bool }}"
+        cpu_load: "{{ (loadavg_raw.content | b64decode).split()[0] | float }}"
+        low_cpu_load: "{{ (((loadavg_raw.content | b64decode).split()[0] | float) < cpu_low_threshold) | bool }}"
+
+    - name: Debug facts (always show values)
+      ansible.builtin.debug:
+        msg:
+          no_active_session: "{{ no_active_session }}"
+          cpu_load: "{{ cpu_load }}"
+          low_cpu_load: "{{ low_cpu_load }}"
+          cpu_low_threshold: "{{ cpu_low_threshold }}"
+
+    - name: Show active sessions if any
+      ansible.builtin.debug:
+        msg: "{{ sessions.stdout_lines }}"
+      when: not no_active_session
+
+    - name: Show message if there are no active sessions and low CPU load
+      ansible.builtin.debug:
+        msg: "no active sessions and low CPU load"
+      when: no_active_session and low_cpu_load
+

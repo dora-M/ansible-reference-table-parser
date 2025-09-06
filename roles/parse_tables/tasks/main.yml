@@ -1,0 +1,108 @@
+---
+# Run the generator command locally and capture stdout
+- name: Run the table generator
+  ansible.builtin.command:
+    cmd: "{{ parse_tables_script_cmd }}"
+    chdir: "{{ parse_tables_script_chdir }}"
+  register: script_out
+  changed_when: false
+
+# Build trimmed, non-empty lines and a normalized version (collapse multiple spaces)
+- name: Build raw and normalized line lists
+  ansible.builtin.set_fact:
+    lines: "{{ script_out.stdout.splitlines() | map('trim') | reject('equalto','') | list }}"
+    norm_lines: "{{ script_out.stdout.splitlines() | map('trim') | reject('equalto','') | map('regex_replace','\\s+',' ') | list }}"
+
+# Locate FIRST table start and end (end = next table header if present, else 'END')
+- name: Locate FIRST table bounds
+  ansible.builtin.set_fact:
+    first_header_idx: "{{ (norm_lines.index(parse_tables_first_header_norm_target)) | int if parse_tables_first_header_norm_target in norm_lines else (-1) }}"
+    first_end_idx: >-
+      {{
+        (norm_lines.index(parse_tables_header_norm_target)) | int
+        if parse_tables_header_norm_target in norm_lines
+        else (
+          (norm_lines.index('END')) | int
+          if 'END' in norm_lines
+          else (-1)
+        )
+      }}
+
+# Guard if FIRST table cannot be sliced
+- name: Guard — FIRST table not found or empty
+  ansible.builtin.fail:
+    msg: >-
+      Could not parse the first table.
+      first_header_idx={{ first_header_idx }}, first_end_idx={{ first_end_idx }}
+      First 20 lines: {{ lines[0:20] }}
+  when: (first_header_idx | int) == -1 or (first_end_idx | int) == -1 or ((first_header_idx | int) + 1) >= (first_end_idx | int)
+
+# Slice FIRST table body
+- name: Slice FIRST table rows
+  ansible.builtin.set_fact:
+    first_body_lines: "{{ lines[(first_header_idx | int) + 1 : (first_end_idx | int)] }}"
+
+# Parse FIRST table rows into dicts and expose as facts (first_rows)
+- name: Parse FIRST table rows
+  ansible.builtin.set_fact:
+    first_rows: >-
+      {{ (first_rows | default([]))
+         + [ {
+             'usergroup':   (p1[0]  | default('')),
+             'status':      (p1[1]  | default('')),
+             'tty':         (p1[2]  | default('')),
+             'used':        (p1[3]  | default('')),
+             'datetime':    (p1[4:] | join(' ') | default('')),
+             'serial':      ((c1[1] | trim) | default('')),
+             'description': ((c1[2] | trim) | default(''))
+           } ] }}
+  vars:
+    l1: "{{ (row.split('|')[0] | trim) }}"
+    p1: "{{ l1.split() }}"
+    c1: "{{ row.split('|') + ['','',''] }}"
+  loop: "{{ first_body_lines }}"
+  loop_control:
+    loop_var: row
+
+# Locate SECOND table (processes) bounds (header to 'END')
+- name: Locate SECOND table bounds
+  ansible.builtin.set_fact:
+    header_idx: "{{ (norm_lines.index(parse_tables_header_norm_target)) | int if parse_tables_header_norm_target in norm_lines else (-1) }}"
+    end_idx: "{{ (norm_lines.index('END')) | int if 'END' in norm_lines else (-1) }}"
+
+# Guard if SECOND table cannot be sliced
+- name: Guard — SECOND table not found or empty
+  ansible.builtin.fail:
+    msg: >-
+      Could not parse the processes table.
+      header_idx={{ header_idx }}, end_idx={{ end_idx }}
+      First 20 lines: {{ lines[0:20] }}
+  when: (header_idx | int) == -1 or (end_idx | int) == -1 or ((header_idx | int) + 1) >= (end_idx | int)
+
+# Slice SECOND table body
+- name: Slice SECOND table rows
+  ansible.builtin.set_fact:
+    proc_body_lines: "{{ lines[(header_idx | int) + 1 : (end_idx | int)] }}"
+
+# Parse SECOND table rows into dicts and expose as facts (processes_rows)
+- name: Parse SECOND table rows
+  ansible.builtin.set_fact:
+    processes_rows: >-
+      {{ (processes_rows | default([]))
+         + [ {
+             'user':        (parts[0] | default('')),
+             'status':      (parts[1] | default('')),
+             'usergroup':   (parts[2] | default('')),
+             'used':        (parts[3] | default('')),
+             'column':      (parts[4:-2] | join(' ') | default('')),
+             'datetime':    (((parts[-2] | default('')) ~ ' ' ~ (parts[-1] | default(''))) | trim),
+             'serial':      ((cols[1] | trim) | default('')),
+             'description': ((cols[2] | trim) | default(''))
+           } ] }}
+  vars:
+    left: "{{ (item.split('|')[0] | trim) }}"
+    parts: "{{ left.split() }}"
+    cols: "{{ item.split('|') + ['','',''] }}"
+  loop: "{{ proc_body_lines }}"
+  loop_control:
+    loop_var: item

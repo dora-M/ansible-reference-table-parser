@@ -1,0 +1,27 @@
+---
+# Select rows for target_usergroup from both tables
+- name: Select rows for target_usergroup (FIRST table)
+  ansible.builtin.set_fact:
+    _rows_first: "{{ first_rows | selectattr('usergroup', 'equalto', target_usergroup) | list }}"
+
+- name: Select rows for target_usergroup (SECOND table)
+  ansible.builtin.set_fact:
+    _rows_proc: "{{ (processes_rows | default([])) | selectattr('usergroup', 'equalto', target_usergroup) | list }}"
+
+- name: Merge rows from both tables
+  ansible.builtin.set_fact:
+    _rows_all: "{{ _rows_first + _rows_proc }}"
+
+# Build lists for 'used' values and the unique set
+- name: Build used values list
+  ansible.builtin.set_fact:
+    _used_values: "{{ (_rows_all | length > 0) | ternary(_rows_all | map(attribute='used') | list, []) }}"
+
+- name: Build unique used values
+  ansible.builtin.set_fact:
+    _used_unique: "{{ _used_values | unique | list }}"
+
+# Set is_used true only if all are 'x'
+- name: Set is_used
+  ansible.builtin.set_fact:
+    is_used: "{{ _used_unique == ['x'] }}"

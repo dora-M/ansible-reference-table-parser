@@ -1,0 +1,24 @@
+---
+# Play 1: run role, then print FIRST table rows
+- name: Print FIRST table
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - parse_tables
+  tasks:
+    # Show FIRST table rows produced by the role
+    - name: Show FIRST table rows
+      ansible.builtin.debug:
+        var: first_rows
+
+# Play 2: run role, then print SECOND table rows
+- name: Print SECOND table
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - parse_tables
+  tasks:
+    # Show SECOND (processes) table rows produced by the role
+    - name: Show SECOND table rows
+      ansible.builtin.debug:
+        var: processes_rows
